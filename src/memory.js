@@ -1,10 +1,11 @@
 /**
  * Memória persistente: nome, notas, diário, humor, contagens.
- * Histórico de chat fica só em RAM (salvo se exportar).
+ * Histórico: as últimas 20 mensagens ficam gravadas (a conversa continua na próxima sessão).
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { botName } = require('./bot-name');
 
 const file = path.join(__dirname, '..', 'data', 'memory.json');
 const diaryDir = path.join(__dirname, '..', 'data', 'diario');
@@ -38,7 +39,11 @@ function load() {
       notes: Array.isArray(raw.notes) ? raw.notes : [],
       moodByDay:
         raw.moodByDay && typeof raw.moodByDay === 'object' ? raw.moodByDay : {},
-      history: []
+      history: Array.isArray(raw.history)
+        ? raw.history
+            .filter((h) => h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string')
+            .slice(-20)
+        : []
     };
     // migração: note string → notes[]
     if (data.note && !data.notes.length) {
@@ -81,7 +86,8 @@ function saveUnsafe(data) {
     moodByDay: data.moodByDay || {},
     chatCount: data.chatCount || 0,
     lastChatAt: data.lastChatAt || 0,
-    theme: data.theme || null
+    theme: data.theme || null,
+    history: (data.history || []).slice(-20)
   };
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(out, null, 2), 'utf8');
@@ -124,8 +130,22 @@ function removeNote(data, id) {
   return { ok: true };
 }
 
+/** Dia LOCAL (AAAA-MM-DD). Antes usava UTC: depois das 21h no Brasil o humor/diário caíam no dia seguinte. */
 function todayKey(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Humor dos últimos N dias (mais antigo primeiro): [{ day, mood|null }] */
+function moodWeek(data, days = 7) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const day = todayKey(d);
+    out.push({ day, mood: data.moodByDay?.[day] ?? null });
+  }
+  return out;
 }
 
 function setMood(data, level) {
@@ -186,7 +206,7 @@ function exportMarkdown(data, { includeHistory = true } = {}) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const p = path.join(exportDir, `quirrel-${stamp}.md`);
   const lines = [
-    `# Quirrel · export ${stamp}`,
+    `# ${botName()} · export ${stamp}`,
     '',
     `**Viajante:** ${data.name || '—'}`,
     `**Conversas (total):** ${data.chatCount || 0}`,
@@ -204,7 +224,7 @@ function exportMarkdown(data, { includeHistory = true } = {}) {
   if (includeHistory && data.history?.length) {
     lines.push('## Histórico da sessão', '');
     for (const h of data.history) {
-      const who = h.role === 'user' ? data.name || 'tu' : 'Quirrel';
+      const who = h.role === 'user' ? data.name || 'você' : botName();
       lines.push(`**${who}:** ${h.content}`, '');
     }
   }
@@ -241,6 +261,7 @@ module.exports = {
   setMood,
   getMood,
   todayKey,
+  moodWeek,
   isValidDay,
   appendDiary,
   readDiary,

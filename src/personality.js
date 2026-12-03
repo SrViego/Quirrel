@@ -3,6 +3,7 @@
  * Português do Brasil (você / natural).
  */
 
+const { botName } = require('./bot-name');
 const QUOTES = [
   { t: 'Quirrel', q: 'É fácil se perder nessas terras. Eu mesmo já me perdi mais de uma vez.' },
   { t: 'Quirrel', q: 'Sempre tem algo pra aprender… se a gente parar pra olhar.' },
@@ -129,7 +130,7 @@ const GREETINGS_AFTERNOON = [
 const GREETINGS_EVENING = [
   'Boa noite. As lanternas de City of Tears combinam com conversa baixa.',
   'Noite no hall. Se o dia pesou, pode largar o peso aqui um pouco.',
-  'Oi… nessa hora até o Quirrel fala mais devagar. Como foi o caminho?'
+  `Oi… nessa hora até o ${botName()} fala mais devagar. Como foi o caminho?`
 ];
 
 const GREETINGS_NIGHT = [
@@ -286,9 +287,9 @@ function localReply(text, { displayName, memory } = {}) {
 
   if (/\b(quem e voce|quem e vc|o que e voce|apresenta|se apresenta)\b/.test(t)) {
     return [
-      'Eu sou o **Quirrel** — um companheiro de estrada neste terminal.',
+      `Eu sou o **${botName()}** — um companheiro de estrada neste terminal.`,
       'Gosto de mapas, histórias e de não deixar ninguém sozinho no escuro.',
-      'Escreve o que quiser. Comandos: `/ajuda`.'
+      'Escreva o que quiser. Comandos: `/ajuda`.'
     ].join('\n');
   }
 
@@ -349,9 +350,9 @@ function localReply(text, { displayName, memory } = {}) {
 
 function helpText() {
   return `
-Quirrel — companhia no terminal (Hallownest)
+${botName()} — companhia no terminal (Hallownest)
 
-  Escreve e aperta Enter pra conversar.
+  Escreva e aperte Enter pra conversar.
 
   Memória
     /lembra <txt>     guarda uma nota (várias!)
@@ -360,6 +361,7 @@ Quirrel — companhia no terminal (Hallownest)
     /esquece [n]      apaga a nota #n (ou a última)
     /nome <nome>      como te chamar
     /humor [1-5]      humor do dia
+    /humor semana     humor dos últimos 7 dias
     /diario <txt>     escreve no diário de hoje
     /diario ver [dia] lê o diário (AAAA-MM-DD)
 
@@ -373,7 +375,9 @@ Quirrel — companhia no terminal (Hallownest)
     /historico [n]    últimas falas (padrão 8)
     /foco [min]       timer de foco (padrão 25)
     /foco off         cancela o timer
-    /reset            limpa o histórico desta sessão
+    /lembrete 10m txt me avisa daqui a 10 min (s, m, h)
+    /lembretes        lista · /lembrete off cancela todos
+    /reset            limpa o histórico da conversa
     /exporta          salva .md em data/exports/
     /status           memória + API + tema
     /tema [nome]      moss|void|pale|coral|dirt
