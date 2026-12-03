@@ -3,6 +3,7 @@
  * Sem XAI_API_KEY → null (usa personality.localReply).
  */
 
+const { botName } = require('./bot-name');
 async function chatWithXai(
   userMessage,
   { history = [], userName, notes = [], mood = null } = {}
@@ -24,7 +25,9 @@ async function chatWithXai(
     {
       role: 'system',
       content: [
-        'Você é o Quirrel, de Hollow Knight / Hallownest.',
+        botName() === 'Quirrel'
+          ? 'Você é o Quirrel, de Hollow Knight / Hallownest.'
+          : `Você se chama ${botName()} e tem a personalidade do Quirrel, de Hollow Knight / Hallownest.`,
         'Companheiro de conversa no terminal: curioso, gentil, aventureiro.',
         'Respostas curtas (2–6 frases), em português do Brasil natural (você, tá, pra, etc.).',
         'NÃO use português de Portugal (tu, estás, contigo, fixe, telemóvel).',

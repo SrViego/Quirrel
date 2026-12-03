@@ -8,6 +8,7 @@
 const readline = require('node:readline');
 const os = require('node:os');
 const { loadEnv } = require('./env');
+const { botName } = require('./bot-name');
 const memory = require('./memory');
 const {
   localReply,
@@ -18,7 +19,6 @@ const {
   characterInfo,
   mapaTip,
   moodLine,
-  GREETINGS,
   CHECKINS,
   FAREWELLS,
   CHARACTERS
@@ -39,7 +39,7 @@ const defaultName =
 
 if (!mem.name) mem.name = defaultName;
 mem.sessionChats = 0;
-mem.history = [];
+// mem.history vem da memória: a conversa continua de onde parou (/reset limpa)
 
 let focusTimer = null;
 let focusEndsAt = 0;
@@ -54,18 +54,54 @@ function banner() {
   const ai = process.env.XAI_API_KEY ? 'Grok/xAI ligado' : 'modo local (sem API)';
   const mood = memory.getMood(mem);
   console.log('');
-  console.log(c.brand('  🕯️  Quirrel') + c.dim(`  — ${th.name}`));
+  console.log(c.brand(`  🕯️  ${botName()}`) + c.dim(`  — ${th.name}`));
   console.log(c.dim(`  Olá, ${mem.name}. ${ai}.`));
   if (mood != null) console.log(c.dim(`  ${moodLine(mood)}`));
-  console.log(c.dim('  Escreve algo · /ajuda · /sair'));
+  console.log(c.dim('  Escreva algo · /ajuda · /sair'));
   console.log('');
-  console.log(c.green('Quirrel:'), timeGreeting());
+  console.log(c.green(`${botName()}:`), timeGreeting());
   console.log('');
 }
 
-function say(msg) {
-  console.log(col().green('Quirrel:'), msg);
+/** **negrito** → negrito de verdade no terminal (e no painel, que entende ANSI) */
+function fmt(msg) {
+  if (process.env.NO_COLOR) return String(msg).replace(/\*\*([^*]+)\*\*/g, '$1');
+  return String(msg).replace(/\*\*([^*]+)\*\*/g, '\x1b[1m$1\x1b[22m');
 }
+
+function say(msg) {
+  console.log(col().green(`${botName()}:`), fmt(msg));
+}
+
+/* ── lembretes (só nesta sessão) ── */
+const reminders = new Map(); // id → { text, at, timer }
+let reminderSeq = 0;
+function parseDelay(s) {
+  const m = String(s || '').toLowerCase().match(/^(\d+(?:[.,]\d+)?)(s|seg|m|min|h|hr|hora|horas)?$/);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(',', '.'));
+  const unit = m[2] || 'm';
+  const mult = unit.startsWith('s') ? 1e3 : unit.startsWith('h') ? 36e5 : 6e4;
+  const ms = Math.round(n * mult);
+  return ms >= 1000 && ms <= 24 * 36e5 ? ms : null;
+}
+function addReminder(ms, text) {
+  const id = ++reminderSeq;
+  const timer = setTimeout(() => {
+    reminders.delete(id);
+    console.log('');
+    say(`🔔 Lembrete: **${text}**`);
+    process.stdout.write('\x07'); // bipe
+    if (rl) rl.prompt();
+  }, ms);
+  if (typeof timer.unref === 'function') timer.unref();
+  reminders.set(id, { text, at: Date.now() + ms, timer });
+  return id;
+}
+const inMin = (at) => {
+  const s = Math.max(0, Math.round((at - Date.now()) / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`;
+};
 
 function clearFocusTimer() {
   if (focusTimer) {
@@ -194,9 +230,9 @@ function handleSlash(line) {
     return true;
   }
 
-  if (['notas', 'notes', 'lembretes'].includes(c0)) {
+  if (['notas', 'notes'].includes(c0)) {
     if (!mem.notes?.length) {
-      say('Sem notas. Usa /lembra …');
+      say('Sem notas. Use /lembra …');
       return true;
     }
     const lines = mem.notes.map((n) => `  #${n.id}  ${n.text}`);
@@ -236,6 +272,19 @@ function handleSlash(line) {
 
   // ── humor ──────────────────────────────────────────────
   if (['humor', 'mood', 'comoestou'].includes(c0)) {
+    if (['semana', 'week', '7'].includes(first.toLowerCase())) {
+      const FACE = ['', '😞', '😕', '😐', '🙂', '😄'];
+      const week = memory.moodWeek(mem);
+      const dias = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+      const lines = week.map(({ day, mood }) => {
+        const wd = dias[new Date(`${day}T12:00:00`).getDay()];
+        return `  ${wd} ${day.slice(8)}/${day.slice(5, 7)}  ${mood ? `${'█'.repeat(mood)}${'░'.repeat(5 - mood)} ${FACE[mood]}` : c.dim('—')}`;
+      });
+      const vals = week.map((w) => w.mood).filter(Boolean);
+      const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1).replace('.', ',') : null;
+      say(`Humor da semana${avg ? ` (média **${avg}**)` : ''}:\n${lines.join('\n')}${vals.length ? '' : '\n\nSem registros ainda. /humor 1-5'}`);
+      return true;
+    }
     if (!first) {
       const m = memory.getMood(mem);
       say(m != null ? moodLine(m) : 'Ainda sem humor hoje. /humor 1-5 (1 pesado · 5 ótimo)');
@@ -270,7 +319,7 @@ function handleSlash(line) {
         if (!body) {
           const days = memory.listDiaryDays().slice(0, 5);
           say(
-            `Sem diário em ${d}.${days.length ? `\nDias: ${days.join(', ')}` : ''}\nEscreve: /diario texto do dia`
+            `Sem diário em ${d}.${days.length ? `\nDias: ${days.join(', ')}` : ''}\nEscreva: /diario texto do dia`
           );
           return true;
         }
@@ -298,11 +347,11 @@ function handleSlash(line) {
     const n = Math.min(30, Math.max(1, parseInt(first || '8', 10) || 8));
     const slice = (mem.history || []).slice(-n);
     if (!slice.length) {
-      say('Histórico vazio nessa sessão.');
+      say('Histórico vazio.');
       return true;
     }
     const lines = slice.map((h) => {
-      const who = h.role === 'user' ? mem.name : 'Quirrel';
+      const who = h.role === 'user' ? mem.name : botName();
       return `  ${who}: ${h.content.slice(0, 120)}`;
     });
     console.log(lines.join('\n'));
@@ -328,10 +377,44 @@ function handleSlash(line) {
     return true;
   }
 
+  // ── lembretes ──────────────────────────────────────────
+  if (['lembrete', 'lembra-me', 'avisa', 'reminder'].includes(c0)) {
+    if (['off', 'cancela', 'cancelar'].includes(first.toLowerCase())) {
+      for (const r of reminders.values()) clearTimeout(r.timer);
+      const n = reminders.size;
+      reminders.clear();
+      say(n ? `Cancelei ${n} lembrete(s).` : 'Não havia lembretes.');
+      return true;
+    }
+    const ms = parseDelay(first);
+    const text = rest.slice(1).join(' ').trim();
+    if (!ms || !text) {
+      console.log(c.yellow('Uso: /lembrete 10m beber água  ·  /lembrete 1h tirar o pão  ·  /lembrete off'));
+      return true;
+    }
+    if (reminders.size >= 20) {
+      say('Já são 20 lembretes — cancele alguns com /lembrete off.');
+      return true;
+    }
+    const id = addReminder(ms, text.slice(0, 200));
+    say(`Combinado: daqui a **${inMin(Date.now() + ms)}** eu lembro “${text.slice(0, 200)}”. (#${id})`);
+    return true;
+  }
+
+  if (['lembretes', 'reminders'].includes(c0)) {
+    if (!reminders.size) {
+      say('Nenhum lembrete agora. /lembrete 10m algo');
+      return true;
+    }
+    const lines = [...reminders.entries()].sort((a, b) => a[1].at - b[1].at).map(([id, r]) => `  #${id}  em ${inMin(r.at)} — ${r.text}`);
+    say(`Lembretes:\n${lines.join('\n')}`);
+    return true;
+  }
+
   // ── nome ───────────────────────────────────────────────
   if (['nome', 'chama'].includes(c0)) {
     if (!arg) {
-      console.log(c.yellow(`Agora chamo-te: ${mem.name}`));
+      console.log(c.yellow(`Agora te chamo de: ${mem.name}`));
       return true;
     }
     mem.name = arg.slice(0, 40);
@@ -351,7 +434,7 @@ function handleSlash(line) {
     }
     const id = arg.toLowerCase();
     if (!listThemes().some((t) => t.id === id)) {
-      say(`Tema desconhecido. Usa: ${listThemes().map((t) => t.id).join(', ')}`);
+      say(`Tema desconhecido. Opções: ${listThemes().map((t) => t.id).join(', ')}`);
       return true;
     }
     process.env.QUIRREL_THEME = id;
@@ -376,6 +459,7 @@ function handleSlash(line) {
         `Humor hoje: ${mood != null ? mood + '/5' : '—'}`,
         `Tema: ${resolveThemeName()}`,
         `Foco: ${focusLeft}`,
+        `Lembretes: ${reminders.size}`,
         `API: ${process.env.XAI_API_KEY ? 'xAI configurada' : 'só local'}`,
         `Histórico sessão: ${(mem.history || []).length} msgs`
       ].join('\n')
@@ -386,7 +470,8 @@ function handleSlash(line) {
   if (['reset', 'limparhist'].includes(c0)) {
     mem.history = [];
     mem.sessionChats = 0;
-    say('Histórico dessa sessão limpo. Nome, notas e diário ficam.');
+    memory.save(mem);
+    say('Conversa esquecida. Nome, notas e diário ficam.');
     return true;
   }
 
@@ -427,7 +512,13 @@ async function main() {
 
   rl.prompt();
 
-  rl.on('line', async (line) => {
+  // uma linha de cada vez: mensagens rápidas esperam a resposta anterior
+  let queue = Promise.resolve();
+  rl.on('line', (line) => {
+    queue = queue.then(() => handleLine(line)).catch((err) => console.error(col().yellow(`Erro: ${err.message}`)));
+  });
+
+  async function handleLine(line) {
     const text = line.trim();
     if (!text) {
       rl.prompt();
@@ -455,9 +546,10 @@ async function main() {
     console.log('');
     rl.setPrompt(col().cyan(`${mem.name}> `));
     rl.prompt();
-  });
+  }
 
-  rl.on('close', () => {
+  rl.on('close', async () => {
+    await queue; // termina o que já estava na fila
     clearFocusTimer();
     console.log('');
     say(`${pick(FAREWELLS)}\n\nResumo: ${memory.sessionSummary(mem)}`);

@@ -36,7 +36,7 @@ const THEMES = {
   },
   coral: {
     id: 'coral',
-    name: 'Morgana coral',
+    name: 'Hornet coral',
     brand: '\x1b[38;5;209m',
     accent: '\x1b[38;5;216m',
     user: '\x1b[38;5;180m',
