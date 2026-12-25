@@ -16,9 +16,14 @@ HallownestBots/
 
 ```sh
 cd ~/Documentos/HallownestBots/Quirrel
+nix develop              # dev shell do flake.nix (Node 22) — ou use o Node >= 20 do sistema
+npm ci                   # instala o ESLint (só desenvolvimento; o Quirrel não tem dependências de produção)
 npm start
 # ou: node src/index.js
 ```
+
+O `flake.nix` usa `github:NixOS/nixpkgs/nixos-unstable` (o mesmo canal do sistema), então funciona em
+qualquer máquina com flakes — não depende de um caminho do `/nix/store` local.
 
 Opcional no PATH:
 
@@ -92,6 +97,17 @@ o seu nome, as **últimas 5 notas** (`/lembra`), o **humor do dia** (`/humor`) e
 só no seu PC (`data/`).
 
 ---
+
+## Desenvolvimento e CI
+
+| Comando | O que faz |
+|--|--|
+| `npm start` / `npm run chat` | Abre a conversa |
+| `npm run lint` | ESLint |
+| `npm run check` | `node --check` em todos os arquivos de `src/` |
+
+O **CI** (GitHub Actions, `.github/workflows/ci.yml`) roda em todo push na `main` e em pull requests:
+`npm ci` → `npm run lint` → `npm run check`.
 
 ## Arquivos
 
